@@ -136,12 +136,13 @@ func (s *Server) handleTunnel(w http.ResponseWriter, r *http.Request) {
 	_ = conn.SetReadDeadline(time.Time{})
 
 	_ = tunnel.WriteMessage(protocol.RegisteredMessage{
-		Type:         protocol.TypeRegistered,
-		TunnelID:     tunnel.ID,
-		Subdomain:    subdomain,
-		PublicURL:    publicURL,
-		ReclaimToken: reclaimToken,
-		BasicAuth:    basicAuth != nil,
+		Type:                  protocol.TypeRegistered,
+		TunnelID:              tunnel.ID,
+		Subdomain:             subdomain,
+		PublicURL:             publicURL,
+		ReclaimToken:          reclaimToken,
+		BasicAuth:             basicAuth != nil,
+		RequestTimeoutSeconds: s.cfg.RequestTimeoutSeconds,
 	})
 
 	s.log.Info("tunnel registered", "subdomain", subdomain, "ip", ip, "basic_auth", basicAuth != nil)
@@ -201,8 +202,14 @@ func (s *Server) tunnelReadLoop(tunnel *Tunnel) {
 			}
 			tunnel.mu.Unlock()
 			if ok {
+				responseErr := fmt.Errorf("%s", em.Message)
+
+				if em.Code == protocol.ErrorCodeRequestTimeout {
+					responseErr = shared.ErrRequestTimeout
+				}
+
 				select {
-				case ch <- tunnelResponse{Err: fmt.Errorf("%s", em.Message)}:
+				case ch <- tunnelResponse{Err: responseErr}:
 				default:
 				}
 				select {
@@ -254,9 +261,16 @@ func (s *Server) forwardRequest(tunnel *Tunnel, req protocol.RequestMessage) (pr
 
 	if err := tunnel.WriteMessage(req); err != nil {
 		tunnel.mu.Lock()
-		delete(tunnel.Pending, req.RequestID)
+		_, pending := tunnel.Pending[req.RequestID]
+		if pending {
+			delete(tunnel.Pending, req.RequestID)
+		}
 		tunnel.mu.Unlock()
-		<-tunnel.sem
+
+		if pending {
+			<-tunnel.sem
+		}
+
 		return protocol.ResponseMessage{}, err
 	}
 
@@ -266,18 +280,22 @@ func (s *Server) forwardRequest(tunnel *Tunnel, req protocol.RequestMessage) (pr
 
 	select {
 	case res := <-ch:
-		if !timer.Stop() {
-			<-timer.C
-		}
 		if res.Err != nil {
 			return protocol.ResponseMessage{}, res.Err
 		}
 		return res.Msg, nil
 	case <-timer.C:
 		tunnel.mu.Lock()
-		delete(tunnel.Pending, req.RequestID)
+		_, pending := tunnel.Pending[req.RequestID]
+		if pending {
+			delete(tunnel.Pending, req.RequestID)
+		}
 		tunnel.mu.Unlock()
-		<-tunnel.sem
+
+		if pending {
+			<-tunnel.sem
+		}
+
 		return protocol.ResponseMessage{}, shared.ErrRequestTimeout
 	}
 }

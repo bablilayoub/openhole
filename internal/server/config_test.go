@@ -3,6 +3,7 @@ package server
 import (
 	"os"
 	"testing"
+	"time"
 )
 
 func TestPublicURL(t *testing.T) {
@@ -39,5 +40,53 @@ func TestParseBlockedIPs(t *testing.T) {
 	}
 	if _, ok := m["1.2.3.4"]; !ok {
 		t.Fatal("missing 1.2.3.4")
+	}
+}
+
+func TestLoadConfigRequestTimeout(t *testing.T) {
+	tests := []struct {
+		name  string
+		value string
+		want  int
+	}{
+		{"default", "", 30},
+		{"valid minimum", "1", 1},
+		{"default explicit", "30", 30},
+		{"extended timeout", "120", 120},
+		{"long timeout", "300", 300},
+		{"zero", "0", 30},
+		{"negative", "-10", 30},
+		{"invalid string", "abc", 30},
+		{"duration overflow", "9223372037", 30},
+		{"integer overflow", "999999999999999999999", 30},
+		{"write deadline overflow", "9223372036", 30},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Setenv("REQUEST_TIMEOUT_SECONDS", tt.value)
+
+			cfg := LoadConfig()
+
+			if cfg.RequestTimeoutSeconds != tt.want {
+				t.Fatalf(
+					"RequestTimeoutSeconds = %d, want %d",
+					cfg.RequestTimeoutSeconds,
+					tt.want,
+				)
+			}
+		})
+	}
+}
+
+func TestHTTPWriteTimeout(t *testing.T) {
+	cfg := Config{
+		RequestTimeoutSeconds: 120,
+	}
+
+	want := 190 * time.Second
+
+	if got := cfg.HTTPWriteTimeout(); got != want {
+		t.Fatalf("HTTPWriteTimeout() = %v, want %v", got, want)
 	}
 }

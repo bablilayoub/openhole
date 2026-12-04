@@ -4,9 +4,16 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/bablilayoub/openhole/internal/protocol"
 	"github.com/bablilayoub/openhole/internal/shared"
+)
+
+const (
+	defaultRequestTimeoutSeconds = 30
+	httpWriteTimeoutAllowance    = 70 * time.Second
+	maxRequestTimeoutSeconds     = int64((1<<63 - 1 - httpWriteTimeoutAllowance) / time.Second)
 )
 
 type Config struct {
@@ -34,7 +41,7 @@ func LoadConfig() Config {
 		TunnelEndpointHost:                envOr("TUNNEL_ENDPOINT_HOST", "tunnel.openhole.dev"),
 		ServerPort:                        envOr("SERVER_PORT", "8080"),
 		MaxBodyBytes:                      envInt64("MAX_BODY_BYTES", 10*1024*1024),
-		RequestTimeoutSeconds:             envInt("REQUEST_TIMEOUT_SECONDS", 30),
+		RequestTimeoutSeconds:             envInt("REQUEST_TIMEOUT_SECONDS", defaultRequestTimeoutSeconds),
 		MaxConcurrentRequestsPerTunnel:    envInt("MAX_CONCURRENT_REQUESTS_PER_TUNNEL", 25),
 		MaxTunnelsPerIP:                   envInt("MAX_TUNNELS_PER_IP", 3),
 		MaxRegistrationsPerIPPerMinute:    envInt("MAX_REGISTRATIONS_PER_IP_PER_MINUTE", 5),
@@ -55,7 +62,19 @@ func LoadConfig() Config {
 		cfg.MaxBodyBytes = maxSafeBody
 	}
 
+	if cfg.RequestTimeoutSeconds <= 0 ||
+		int64(cfg.RequestTimeoutSeconds) > maxRequestTimeoutSeconds {
+		cfg.RequestTimeoutSeconds = defaultRequestTimeoutSeconds
+	}
+
 	return cfg
+}
+
+// HTTPWriteTimeout allows additional time for reading the incoming
+// request and writing the response.
+func (c Config) HTTPWriteTimeout() time.Duration {
+	return time.Duration(c.RequestTimeoutSeconds)*time.Second +
+		httpWriteTimeoutAllowance
 }
 
 func (c Config) PublicURL(subdomain string) string {
