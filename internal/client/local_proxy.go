@@ -14,9 +14,16 @@ import (
 	"github.com/bablilayoub/openhole/internal/shared"
 )
 
-const maxBodyBytes = 10 * 1024 * 1024
+const (
+	maxBodyBytes          = 10 * 1024 * 1024
+	defaultRequestTimeout = 30 * time.Second
+)
 
 func ForwardToLocal(req protocol.RequestMessage, host string, port int) (protocol.ResponseMessage, time.Duration, error) {
+	return forwardToLocalWithTimeout(req, host, port, defaultRequestTimeout)
+}
+
+func forwardToLocalWithTimeout(req protocol.RequestMessage, host string, port int, timeout time.Duration) (protocol.ResponseMessage, time.Duration, error) {
 	start := time.Now()
 
 	if err := shared.ValidateHTTPMethod(req.Method); err != nil {
@@ -73,7 +80,7 @@ func ForwardToLocal(req protocol.RequestMessage, host string, port int) (protoco
 	httpReq.Host = hostPort
 	httpReq.Header.Set("Host", hostPort)
 
-	hc := &http.Client{Timeout: 30 * time.Second}
+	hc := &http.Client{Timeout: timeout}
 	resp, err := hc.Do(httpReq)
 	if err != nil {
 		return protocol.ResponseMessage{}, time.Since(start), err

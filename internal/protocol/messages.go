@@ -32,9 +32,13 @@ type RegisteredMessage struct {
 	Subdomain    string `json:"subdomain"`
 	PublicURL    string `json:"public_url"`
 	ReclaimToken string `json:"reclaim_token,omitempty"`
+
 	// BasicAuth confirms the server enforces the credentials sent in register.
 	// Clients that asked for auth must refuse to run when this is false.
 	BasicAuth bool `json:"basic_auth,omitempty"`
+
+	// RequestTimeoutSeconds is the server's configured HTTP request timeout.
+	RequestTimeoutSeconds int `json:"request_timeout_seconds,omitempty"`
 }
 
 type RequestMessage struct {
@@ -59,7 +63,10 @@ type ErrorMessage struct {
 	Type      string `json:"type"`
 	RequestID string `json:"request_id,omitempty"`
 	Message   string `json:"message"`
+	Code      string `json:"code,omitempty"`
 }
+
+const ErrorCodeRequestTimeout = "request_timeout"
 
 type PingMessage struct {
 	Type string `json:"type"`
