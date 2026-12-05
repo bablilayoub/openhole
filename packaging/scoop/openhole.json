@@ -1,16 +1,16 @@
 {
-  "version": "0.3.0",
+  "version": "0.3.2",
   "description": "Expose localhost to the internet with one command",
   "homepage": "https://openhole.dev",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/bablilayoub/openhole/releases/download/v0.3.0/openhole-windows-amd64.exe",
-      "hash": "98aad3709b1a4a511f720846479d19d509d79d542630e7f569e8c1128ae6223f"
+      "url": "https://github.com/bablilayoub/openhole/releases/download/v0.3.2/openhole-windows-amd64.exe",
+      "hash": "06a34cf9ab4008b0473abad40a8cfe472903958e2b27224b2d3b73b2a06529bb"
     },
     "arm64": {
-      "url": "https://github.com/bablilayoub/openhole/releases/download/v0.3.0/openhole-windows-arm64.exe",
-      "hash": "2ba534668161694214463fe171d6b5454b9f5f691ba29a32b8d24f831eee40df"
+      "url": "https://github.com/bablilayoub/openhole/releases/download/v0.3.2/openhole-windows-arm64.exe",
+      "hash": "3313f890277e17b2f35c8f193dc3b1e1743955ea6e8f4cdc75548b882c728449"
     }
   },
   "bin": "openhole.exe",

@@ -1,28 +1,28 @@
 class Openhole < Formula
   desc "Expose localhost to the internet with one command"
   homepage "https://openhole.dev"
-  version "0.3.0"
+  version "0.3.2"
   license "MIT"
 
   on_macos do
     on_intel do
       url "https://github.com/bablilayoub/openhole/releases/download/v#{version}/openhole-darwin-amd64"
-      sha256 "e7d472da68788dda5c7935d251d94c569fa17456236707ca2b2069be539f604f"
+      sha256 "a21975263a750f69a988994a091ba0e16aa1ae84b319602754a04849428e921e"
     end
     on_arm do
       url "https://github.com/bablilayoub/openhole/releases/download/v#{version}/openhole-darwin-arm64"
-      sha256 "397b5995daf4bac317ab41707e0b0dde570ce5ae1683548cb94b74ea593dfb24"
+      sha256 "5371b45c513213f66d111e966ccd7052719950cc194cc405fea6e3dc1a03690c"
     end
   end
 
   on_linux do
     on_intel do
       url "https://github.com/bablilayoub/openhole/releases/download/v#{version}/openhole-linux-amd64"
-      sha256 "abfd781cda100fde42dd1d1656fce53d4686a38bb1fca3b3ba9d6753b891100f"
+      sha256 "fdec746a832003caea3308210859f393b45b7148c2787387e179193d6f237927"
     end
     on_arm do
       url "https://github.com/bablilayoub/openhole/releases/download/v#{version}/openhole-linux-arm64"
-      sha256 "c160daddc1178cb4f6ed60a309c035ec5a4d29d8e1d822b5f41c9c1a66b95072"
+      sha256 "d4ae2634c895cf47758c9006d617497fb3f16844a4123c228f7a0489165980ea"
     end
   end
 
