@@ -2,11 +2,13 @@ package client
 
 import (
 	"encoding/base64"
+	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"testing"
+	"time"
 
 	"github.com/bablilayoub/openhole/internal/protocol"
 )
@@ -115,5 +117,91 @@ func TestForwardToLocalRejectsAbsolutePath(t *testing.T) {
 	_, _, err := ForwardToLocal(req, "127.0.0.1", 8080)
 	if err == nil {
 		t.Fatal("expected error for absolute path")
+	}
+}
+
+func TestForwardToLocalWithTimeout(t *testing.T) {
+	tests := []struct {
+		name        string
+		delay       time.Duration
+		timeout     time.Duration
+		wantTimeout bool
+	}{
+		{
+			name:        "request within timeout",
+			delay:       20 * time.Millisecond,
+			timeout:     2 * time.Second,
+			wantTimeout: false,
+		},
+		{
+			name:        "request exceeds timeout",
+			delay:       2 * time.Second,
+			timeout:     100 * time.Millisecond,
+			wantTimeout: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(
+				func(w http.ResponseWriter, r *http.Request) {
+					select {
+					case <-time.After(tt.delay):
+						w.WriteHeader(http.StatusOK)
+						_, _ = w.Write([]byte("success"))
+					case <-r.Context().Done():
+						return
+					}
+				},
+			))
+			defer srv.Close()
+
+			host, portStr, err := net.SplitHostPort(
+				srv.Listener.Addr().String(),
+			)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			port, err := strconv.Atoi(portStr)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			req := protocol.RequestMessage{
+				Type:      protocol.TypeRequest,
+				RequestID: "req-timeout",
+				Method:    http.MethodGet,
+				Path:      "/delay",
+			}
+
+			resp, _, err := forwardToLocalWithTimeout(
+				req,
+				host,
+				port,
+				tt.timeout,
+			)
+
+			if tt.wantTimeout {
+				var netErr net.Error
+
+				if !errors.As(err, &netErr) || !netErr.Timeout() {
+					t.Fatalf("expected timeout error, got %v", err)
+				}
+				return
+			}
+
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf(
+					"status = %d, want %d",
+					resp.StatusCode,
+					http.StatusOK,
+				)
+			}
+		})
 	}
 }

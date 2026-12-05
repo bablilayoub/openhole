@@ -87,7 +87,7 @@ Used by `openhole-server` (self-hosted). Full template: `deployments/env.example
 | `PUBLIC_URL_SCHEME` | `https` | Scheme in URLs sent to clients |
 | `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` from reverse proxy |
 | `MAX_BODY_BYTES` | `10485760` | Max request/response body (10 MB) |
-| `REQUEST_TIMEOUT_SECONDS` | `30` | Per-request timeout |
+| `REQUEST_TIMEOUT_SECONDS` | `30` | Maximum time in seconds to wait for a tunneled HTTP response. Advertised to compatible CLI clients during registration. Invalid, non-positive, or overflowing values fall back to 30. |
 | `MAX_CONCURRENT_REQUESTS_PER_TUNNEL` | `25` | Concurrent HTTP requests per tunnel |
 | `MAX_TUNNELS_PER_IP` | `3` | Active tunnels per IP |
 | `MAX_REGISTRATIONS_PER_IP_PER_MINUTE` | `5` | Registration rate limit |
@@ -97,6 +97,32 @@ Used by `openhole-server` (self-hosted). Full template: `deployments/env.example
 | `REGISTRATION_TOKENS` | — | Comma-separated tokens required to register (empty = open) |
 | `BLOCKED_IPS` | — | Comma-separated blocked IPs |
 | `BLOCKED_SUBDOMAINS_EXTRA` | — | Extra reserved subdomain names |
+
+### Long-running HTTP requests
+
+By default, HTTP requests through a tunnel have a 30-second
+timeout. Server operators can increase this limit for applications
+that require longer processing times.
+
+For example:
+
+```env
+REQUEST_TIMEOUT_SECONDS=120
+```
+
+Compatible CLI clients automatically use the timeout advertised
+by the server during tunnel registration.
+
+- Requests exceeding the timeout return `504 Gateway Timeout`.
+- Unavailable local backends return `502 Bad Gateway`.
+- Clients connecting to older servers fall back to 30 seconds.
+- Older CLI versions retain their original 30-second client timeout.
+
+The HTTP server write deadline automatically adjusts to accommodate
+the configured request timeout.
+
+External reverse proxies or hosting providers may impose additional
+request timeout limits.
 
 ### Registration tokens
 

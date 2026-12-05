@@ -1,8 +1,10 @@
 package client
 
 import (
+	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"os"
 	"strconv"
 	"strings"
@@ -126,6 +128,8 @@ func (c *Client) runSession(done <-chan struct{}) error {
 	if err != nil {
 		return err
 	}
+	requestTimeout := resolveRequestTimeout(regd.RequestTimeoutSeconds)
+
 	if err := checkBasicAuthAck(c.cfg.BasicAuth, regd.BasicAuth); err != nil {
 		return err
 	}
@@ -200,9 +204,8 @@ func (c *Client) runSession(done <-chan struct{}) error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- c.readLoop(conn)
+		errCh <- c.readLoop(conn, requestTimeout)
 	}()
-
 	select {
 	case <-done:
 		_ = conn.WriteMessage(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseNormalClosure, ""))
@@ -226,7 +229,7 @@ func drainInflight(c *Client, timeout time.Duration) {
 	}
 }
 
-func (c *Client) readLoop(conn *websocket.Conn) error {
+func (c *Client) readLoop(conn *websocket.Conn, requestTimeout time.Duration) error {
 	for {
 		msg, err := protocol.ReadTunnelMessage(conn)
 		if err != nil {
@@ -247,7 +250,7 @@ func (c *Client) readLoop(conn *websocket.Conn) error {
 				})
 				continue
 			}
-			go c.handleRequest(conn, req)
+			go c.handleRequest(conn, req, requestTimeout)
 		case protocol.TypePing:
 			_ = c.writeMessage(conn, protocol.PongMessage{Type: protocol.TypePong})
 		case protocol.TypePong:
@@ -268,7 +271,7 @@ func (c *Client) writeMessage(conn *websocket.Conn, v any) error {
 	return protocol.WriteMessage(conn, v)
 }
 
-func (c *Client) handleRequest(conn *websocket.Conn, req protocol.RequestMessage) {
+func (c *Client) handleRequest(conn *websocket.Conn, req protocol.RequestMessage, requestTimeout time.Duration) {
 	c.inflight.Add(1)
 	defer c.inflight.Done()
 
@@ -285,20 +288,49 @@ func (c *Client) handleRequest(conn *websocket.Conn, req protocol.RequestMessage
 	}
 	defer func() { <-c.reqSem }()
 
-	resp, dur, err := ForwardToLocal(req, c.cfg.Host, c.cfg.Port)
+	resp, dur, err := forwardToLocalWithTimeout(req, c.cfg.Host, c.cfg.Port, requestTimeout)
+
 	if err != nil {
-		msg := "local backend unavailable"
+		msg, code, status := classifyProxyError(err)
+
 		if c.cfg.Verbose {
 			msg = err.Error()
 		}
+
 		_ = c.writeMessage(conn, protocol.ErrorMessage{
 			Type:      protocol.TypeError,
 			RequestID: req.RequestID,
 			Message:   msg,
+			Code:      code,
 		})
-		logRequest(c.cfg.Port, req.Method, req.Path, 502, dur)
+
+		logRequest(c.cfg.Port, req.Method, req.Path, status, dur)
 		return
 	}
+
 	_ = c.writeMessage(conn, resp)
 	logRequest(c.cfg.Port, req.Method, req.Path, resp.StatusCode, dur)
+}
+
+func resolveRequestTimeout(seconds int) time.Duration {
+	if seconds <= 0 ||
+		int64(seconds) > int64((1<<63-1)/time.Second) {
+		return defaultRequestTimeout
+	}
+
+	return time.Duration(seconds) * time.Second
+}
+
+func classifyProxyError(err error) (string, string, int) {
+	var netErr net.Error
+
+	if errors.As(err, &netErr) && netErr.Timeout() {
+		return "request timed out",
+			protocol.ErrorCodeRequestTimeout,
+			http.StatusGatewayTimeout
+	}
+
+	return "local backend unavailable",
+		"",
+		http.StatusBadGateway
 }

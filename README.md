@@ -207,6 +207,24 @@ openhole 3000 --token team-secret   # if REGISTRATION_TOKENS is set on the serve
 
 DNS records, the proxy-header caveat and every server variable: [docs/self-hosting.md](docs/self-hosting.md).
 
+### Long-running HTTP requests
+
+The default HTTP request timeout is 30 seconds. For long-running
+API requests, AI inference, or other slow backend operations,
+set the following in `deployments/.env`:
+
+```env
+REQUEST_TIMEOUT_SECONDS=120
+```
+
+Compatible CLI clients automatically adopt the server's configured
+timeout during tunnel registration.
+
+Requests exceeding the timeout return `504 Gateway Timeout`,
+while unavailable local backends return `502 Bad Gateway`.
+
+See [docs/configuration.md](docs/configuration.md) for details.
+
 ## Documentation
 
 | Guide | What it covers |
